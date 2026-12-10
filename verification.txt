@@ -16,10 +16,12 @@
 - 항목 4 · Nginx 전환 시 변경점, 프로세스가 실행 중인데 포트가 열리지 않을 때 확인 순서, 로그 급증 대응은 12절의 '운영 상황 응용'에 있다.
 
 🟥 1. 실습 환경
+  이유 — Ubuntu 릴리스와 PID 1을 함께 확인하면 요구 환경에서 실행했는지와 systemctl로 서비스를 관리할 수 있는지를 증명할 수 있다.
 PRETTY_NAME="Ubuntu 22.04.5 LTS"
 systemd
 
 🟥 2. SSH 포트 및 root 원격 접속 차단
+  이유 — 설정값과 실제 리슨 상태를 함께 확인해야 설정 파일을 저장한 뒤 서비스가 새 포트를 사용하고 있는지 검증할 수 있다.
 명령
   sudo sshd -T | grep -E '^(port|permitrootlogin) '
   sudo ss -ltnp '( sport = :20022 or sport = :22 )'
@@ -31,6 +33,7 @@ systemd
   조회 결과에 TCP 22 리스너 없음.
 
 🟥 3. UFW 인바운드 정책
+  이유 — 기본 인바운드를 차단하면 의도치 않게 실행된 서비스가 외부에 노출되는 범위를 줄일 수 있다. 상태 출력에서 관리와 앱에 필요한 두 TCP 포트만 허용됐는지 확인한다.
 명령
   sudo ufw status verbose
 출력 발췌
@@ -42,6 +45,7 @@ systemd
   15034/tcp (v6)             ALLOW IN    Anywhere (v6)
 
 🟥 4. 계정 및 그룹
+  이유 — 계정을 역할별로 나누면 QA에 키나 운영 로그의 권한을 줄 필요가 없다. id 출력으로 각 계정에 실제로 적용된 그룹 소속을 검증한다.
 명령
   id agent-admin
   id agent-dev
@@ -52,6 +56,7 @@ systemd
   uid=1003(agent-test) gid=1005(agent-test) groups=1005(agent-test),1001(agent-common)
 
 5. 디렉토리 및 ACL
+  이유 — ACL과 소유 그룹을 보고 정책을 확인한 뒤 QA 계정으로 직접 접근해, 설정이 실제 허용·차단으로 이어지는지 검증한다.
 명령
   sudo getfacl -p /home/agent-admin/agent-app/upload_files /home/agent-admin/agent-app/api_keys /var/log/agent-app
 출력
@@ -93,6 +98,7 @@ systemd
   OK: agent-test cannot enter the log directory
 
 🟥 6. 제공 앱 실행 및 리슨
+  이유 — 부팅 메시지는 앱이 내부 조건을 점검한 결과이고, ss는 운영체제가 확인한 실제 리스너다. 둘을 함께 보면 초기화와 포트 바인딩을 각각 검증할 수 있다.
 - x86_64 환경에서 agent-app-linux-x86을 agent-admin 계정으로 실행했다.
 - 바이너리의 부팅 검사에 맞춰 AGENT_KEY_PATH에 api_keys 디렉토리를 지정하고, 해당 디렉토리에 secret.key를 두었다.
 - 제출받은 실행 중 로그에는 CPU·메모리 부하 증가와 감소가 기록돼 있다.
@@ -120,6 +126,7 @@ systemd
   2026-12-10 10:44:38,025 [INFO] === Agent Worker Started ===
 
 🟥 7. monitor.sh 정상 실행, 임계값 경고 및 누적 로그
+  이유 — 경고 뒤에도 exit=0과 새 로그가 남아 있어야 경고만 표시하고 측정을 계속한다는 정책이 실제로 동작했음을 확인할 수 있다.
 명령
   sudo -u agent-admin /home/agent-admin/agent-app/bin/monitor.sh
   echo "exit=$?"
@@ -135,6 +142,7 @@ systemd
   [2026-12-10 10:18:39] PID:1989 CPU:0.8% MEM:11.1% DISK_USED:1%
 
 🟥 8. monitor.sh 장애 감지
+  이유 — 포트만 틀린 경우와 앱 자체가 꺼진 경우를 따로 시험해야 두 조건 중 어느 쪽이 실패해도 종료 코드 1을 반환하는지 확인할 수 있다.
 포트 장애 모의 테스트
   앱을 실행한 채 검사 포트만 15035로 바꾼 코드를 파이프로 실행했다. 저장된 스크립트의 포트는 15034다.
   [OK] Agent process found (PID(s): 1988 1989)
@@ -146,6 +154,7 @@ systemd
   exit=1
 
 🟥 9. cron 자동 실행
+  이유 — crontab은 예약을, 저널은 호출을 보여준다. 수동 실행 없이 새 시각의 로그가 추가돼야 예약이 실제 기록으로 이어졌음을 확인할 수 있다.
   crontab 등록 (sudo crontab -u agent-admin -l)
     * * * * * /home/agent-admin/agent-app/bin/monitor.sh >/dev/null 2>&1
   서비스 상태 (systemctl is-active cron)
@@ -161,6 +170,7 @@ systemd
     최신 행: [2026-12-10 10:24:03] PID:2505 CPU:1.5% MEM:10.8% DISK_USED:1%
 
 🟥 10. 로그 회전
+  이유 — 운영 로그를 건드리지 않고 임시 파일로 한도에 도달시켜, 새 로그 생성과 가장 오래된 로그 교체, 총 10개 유지가 한 번에 동작하는지 검증한다.
   monitor.sh에서 10 MiB 한도 및 현재 로그 1개와 이전 로그 최대 9개 보관을 구현했다.
   검증 방법
     실습 앱을 켜 두고 임시 디렉토리에 10 MiB 크기의 현재 로그와 이전 로그 9개를 준비했다.
@@ -174,6 +184,7 @@ systemd
   10 MiB 파일은 .1로 이동했다. 기존 .8이 .9가 됐고, 새 측정값은 새 monitor.log에 기록됐다.
 
 11. 설정 및 수행 명령
+  이유 — 설정에 사용한 실제 명령을 남기면 각 출력이 어떤 작업에서 나왔는지 추적할 수 있고 동일한 실습 환경에서 재현할 수 있다.
 
 환경 및 기본 보안
   Windows에서 wsl --install -d Ubuntu-22.04로 실습 배포판을 준비했다.
@@ -233,6 +244,7 @@ systemd
     * * * * * /home/agent-admin/agent-app/bin/monitor.sh >/dev/null 2>&1
 
 12. 평가 설명
+  이유 — 실제 출력만으로는 도구를 고른 기준이나 운영 판단이 드러나지 않는다. 각 구현의 이유와 응용 질문 답변을 정리해 검증 결과와 연결한다.
 
 보안 및 권한
   🟥 SSH 포트를 변경하면 기본 포트를 표적으로 삼는 자동 시도를 줄일 수 있다. 포트 스캔으로 새 포트를 찾을 수 있으므로 포트 변경의 효과는 제한적이다. PermitRootLogin no는 SSH를 통한 최고 권한 계정의 직접 로그인을 막는다.
