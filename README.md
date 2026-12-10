@@ -138,13 +138,16 @@ Boot Sequence는 앱이 실행 준비를 하며 계정, 설정, 파일, 포트, 
 
 - **cron으로 실제 자동 기록이 됐는지 확인**
   - **설명** `agent-admin`의 crontab에 `monitor.sh`를 매분 실행하도록 등록했고, cron 저널에서 해당 계정이 스크립트를 호출한 기록을 확인했다. 앱이 `15034`에서 리슨하는 상태에서, 스크립트를 수동으로 실행하지 않고 70초 앞뒤로 `wc -l`을 실행했다. 그 사이 로그가 **2줄에서 3줄**로 늘었고 `tail`로 `10:24:03`의 새 측정값을 확인했다. 증빙의 핵심은 **일정 등록, cron의 호출 기록, 수동 실행 없이 찍힌 새 측정값**이다. 줄 수는 당시 누적된 기록에 따라 달라진다.
+  - **증빙** [crontab 매분 등록](https://github.com/bidulgiya999/codyssey_work_B4-1/blob/85104f42049990a414a1d85513e3ae826e2b3f9f/verification.txt#L200-L203) · [cron 호출 저널](https://github.com/bidulgiya999/codyssey_work_B4-1/blob/85104f42049990a414a1d85513e3ae826e2b3f9f/verification.txt#L207-L211) · [2줄 → 3줄과 새 시각](https://github.com/bidulgiya999/codyssey_work_B4-1/blob/85104f42049990a414a1d85513e3ae826e2b3f9f/verification.txt#L213-L219) · [측정 행을 추가하는 코드](https://github.com/bidulgiya999/codyssey_work_B4-1/blob/50918d6c8555a0e79c62299ef2837426b19127ba/monitor.sh#L165-L169)
 
 ### 10 MiB 로그 회전 증빙을 읽는 법
 
 - **회전 시험을 재현한 조건**
   - **설명** 임시 폴더에 `truncate`로 10 MiB 크기의 `monitor.log`와 이전 로그 9개를 만들어 두고, 스크립트의 로그 경로만 임시 폴더로 바꿔 실행했다. 다음 기록을 추가하면 한도를 넘기 때문에 스크립트가 현재 로그를 `monitor.log.1`로 옮겼고, 새 측정값을 새 `monitor.log`에 기록했다.
+  - **증빙** [임시 로그 회전 시험 방법](https://github.com/bidulgiya999/codyssey_work_B4-1/blob/85104f42049990a414a1d85513e3ae826e2b3f9f/verification.txt#L224-L227) · [크기 비교와 회전 코드](https://github.com/bidulgiya999/codyssey_work_B4-1/blob/50918d6c8555a0e79c62299ef2837426b19127ba/monitor.sh#L150-L163)
 - **총 10개가 남았다는 의미**
   - **설명** `monitor.log`는 현재 기록 파일이고, `.1`은 가장 최근에 회전한 이전 로그다. 이전 로그는 `.9`까지 보관하며, 다음 회전에서 가장 오래된 파일이 교체된다. 따라서 시험 후 **현재 파일 1개와 이전 파일 9개로 총 10개**가 남았다. 테스트 출력의 `monitor.log.1 10485760 bytes`와 `Log files: 10`이 이를 보여준다.
+  - **증빙** [10 MiB 이동·총 10개 출력](https://github.com/bidulgiya999/codyssey_work_B4-1/blob/85104f42049990a414a1d85513e3ae826e2b3f9f/verification.txt#L228-L236)
 
 ### 실제 로그 한 줄을 읽는 법
 
