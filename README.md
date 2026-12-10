@@ -61,14 +61,27 @@ Windows의 WSL 2에 **Ubuntu 22.04.5 LTS(x86-64)**를 설치하고 `systemd`로 
 
 - **Ubuntu 환경**
   - **설명** `/etc/os-release`와 `ps -p 1 -o comm=`으로 Ubuntu 릴리스와 `systemd`를 확인했다. 과제 환경이 맞고 서비스를 관리할 수 있음을 확인한 것이다. [실습 환경 출력](https://github.com/bidulgiya999/codyssey_work_B4-1/blob/ca2e7ed2bb983a4978b2d3ad9bbe807d533e4228/verification.txt#L19)
+    - `/etc/os-release` — 설치된 리눅스 배포판의 이름과 버전이 들어 있는 파일이다. 실습에서는 `PRETTY_NAME`에서 Ubuntu 22.04.5 LTS를 확인했다.
+    - `ps -p 1 -o comm=` — `-p 1`은 PID가 1인 프로세스만 고르고, `-o comm=`은 헤더 없이 프로세스 이름만 출력한다. 실습 출력은 `systemd`였다.
+    - `systemd` — Ubuntu에서 부팅과 서비스를 관리하는 프로그램이다. 이 실습에서는 `systemctl` 명령으로 SSH와 cron 서비스의 상태를 확인하거나 동작을 관리했다.
 - **SSH 접속**
   - **설명** `sshd -T`로 설정값을 읽고 `ss`로 실제 리스너를 확인했다. 설정 파일을 편집한 결과가 서비스의 동작에 반영됐는지 확인하는 절차다. [SSH 설정과 리슨 출력](https://github.com/bidulgiya999/codyssey_work_B4-1/blob/ca2e7ed2bb983a4978b2d3ad9bbe807d533e4228/verification.txt#L27)
+    - `sshd -T` — SSH 서버가 설정 파일을 읽어 적용할 설정을 출력한다. 실습에서는 `port 20022`와 `permitrootlogin no`를 확인했다.
+    - `ss` — 네트워크 소켓, 즉 프로그램이 통신에 사용하는 접점의 상태를 보여주는 명령이다. SSH 검사에서는 TCP `20022`에서 `sshd`가 실제로 연결을 기다리는지 확인했다.
 - **방화벽**
   - **설명** `ufw status verbose`에서 활성 상태와 기본 차단 정책, 두 포트의 허용 규칙을 함께 확인했다. [UFW 규칙 출력](https://github.com/bidulgiya999/codyssey_work_B4-1/blob/ca2e7ed2bb983a4978b2d3ad9bbe807d533e4228/verification.txt#L44)
+    - `ufw status verbose` — Ubuntu에서 방화벽을 관리하는 UFW(Uncomplicated Firewall)의 상태 조회 명령이다. `status`는 현재 상태, `verbose`는 기본 정책까지 포함한 자세한 출력을 뜻한다. `Status: active`와 `deny (incoming)`을 확인하고 TCP `20022`와 `15034` 규칙을 확인했다.
 - **계정·그룹과 파일 권한**
   - **설명** `id`로 사용자별 그룹을 확인하고, `getfacl`과 QA 계정의 접근 시험으로 업로드는 가능하고 키·로그 접근은 차단되는지 확인했다. [계정·ACL 출력](https://github.com/bidulgiya999/codyssey_work_B4-1/blob/ca2e7ed2bb983a4978b2d3ad9bbe807d533e4228/verification.txt#L60)
+    - `id` — 사용자 계정의 식별 정보를 조회한다. UID는 사용자의 숫자 ID이고, 함께 출력되는 기본 그룹과 추가 그룹은 해당 계정이 어떤 권한을 공유하는지 파악하는 데 쓴다. `agent-test`가 `agent-common`에 속하고 `agent-core`에는 속하지 않는지 확인했다.
+    - `getfacl` — 파일이나 폴더의 ACL(Access Control List, 접근 제어 목록)을 조회한다. 소유자·그룹과 접근 권한을 볼 수 있고, 기본 ACL은 폴더에 새 항목을 만들 때 적용할 권한 기준이다. 업로드 폴더와 키·로그 폴더가 서로 다른 그룹에 속하는지 확인했다.
+    - **QA 계정** — QA는 Quality Assurance(품질 확인)를 뜻한다. 실습의 `agent-test` 계정으로 업로드 기능에 필요한 권한은 있고, 키·운영 로그 접근 권한은 없는지 시험했다.
+    - `test -w`와 `test -x` — 현재 계정이 대상에 쓸 수 있는지와 디렉토리에 들어갈 수 있는지를 검사한다. 실습에서는 QA 계정으로 직접 확인했다.
 - **앱 배포**
   - **설명** 부팅 출력으로 초기화 조건을, `ss`로 운영체제가 관측한 연결 대기 상태를 확인했다. 두 출력은 앱이 설정을 통과했는지와 포트를 실제로 열었는지를 각각 보여준다. [부팅과 포트 출력](https://github.com/bidulgiya999/codyssey_work_B4-1/blob/ca2e7ed2bb983a4978b2d3ad9bbe807d533e4228/verification.txt#L123)
+    - `Boot Sequence` — 앱이 시작하며 계정, 환경 변수, 키 파일, 포트 사용 가능 여부, 로그 쓰기 권한을 확인하는 다섯 단계다. 각각 `[OK]`가 나오고 마지막에 `Agent READY`를 확인했다.
+    - `ss -ltn 'sport = :15034'` — `-l`은 리슨 중인 소켓, `-t`는 TCP, `-n`은 숫자로 표시하는 옵션이다. `sport = :15034`는 서버 쪽 포트가 `15034`인 행만 보여준다.
+    - `LISTEN` — 서버가 새 연결을 기다리는 상태다. `0.0.0.0:15034` 출력은 Ubuntu의 모든 로컬 IPv4 주소에서 앱 포트가 리슨 중임을 보여준다.
 
 ## 전 · 상태 점검과 자동 기록
 
