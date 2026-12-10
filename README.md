@@ -11,6 +11,12 @@
 3. **앱 상태와 자원 사용량을 Bash로 수집했다.** Bash는 리눅스 명령을 실행하고 결과에 따라 다음 동작을 정할 수 있는 셸이다. 여러 점검을 `monitor.sh`에 묶어 앱 프로세스가 실행 중인지, 그 프로세스가 TCP `15034`를 열고 있는지, CPU·메모리·디스크를 얼마나 사용 중인지 한 번에 확인했다.
 4. **운영 기록을 남겼다.** cron으로 `monitor.sh`를 매분 실행하고, 상태 검사가 통과한 시점의 시간·앱 PID·자원 사용률을 `monitor.log`에 한 줄씩 추가했다. 예를 들어 메모리 경고가 발생한 시점에도 측정값이 남아, 나중에 장애 전후 로그를 비교할 수 있다.
 
+### 운영 중 어떤 질문에 답할 수 있나
+
+- **앱이 시작됐나?** 프로세스와 PID를 확인하면 앱 자체가 실행 중인지 알 수 있다.
+- **앱이 연결을 받고 있나?** TCP 포트의 리슨 상태와 PID를 함께 보면 실행 중인 앱이 실제 서비스 포트를 열었는지 확인할 수 있다.
+- **장애 전후에 무엇이 달라졌나?** 시각과 CPU·메모리·디스크 사용률이 함께 있으면 경고가 시작된 구간을 찾고, 그때의 앱 PID도 비교할 수 있다.
+
 ## 승 · 실습 환경과 배포
 
 Windows의 WSL 2에 **Ubuntu 22.04.5 LTS(x86-64)**를 설치하고 `systemd`로 SSH와 cron 서비스를 관리했다. Windows에서 받은 `agent-app-linux-x86`을 Ubuntu 내부로 복사해 일반 계정인 `agent-admin`으로 실행했다.
@@ -26,6 +32,16 @@ Windows의 WSL 2에 **Ubuntu 22.04.5 LTS(x86-64)**를 설치하고 `systemd`로 
 - **계정마다 필요한 파일에만 접근할 수 있게 했다.** `agent-admin`은 앱 운영과 cron, `agent-dev`는 스크립트 작성, `agent-test`는 QA를 맡았다. 세 계정이 속한 `agent-common`은 업로드 폴더를 공유하고, 운영·개발 계정만 속한 `agent-core`는 키와 로그 디렉토리에 접근한다. 디렉토리의 setgid는 새 파일이 부모 디렉토리의 그룹을 물려받게 하고, 기본 ACL은 새 항목에 적용할 권한의 기준을 정한다.
 - **앱이 필요한 파일을 찾고 연결을 받을 수 있게 했다.** `AGENT_KEY_PATH`는 앱에 키를 어디서 찾을지 알려주는 환경 변수다. 이번 바이너리는 `api_keys` **폴더**를 지정하면 그 안의 `secret.key`를 검사한다. 부팅 후 `0.0.0.0:15034`가 `LISTEN`이라는 것은 Ubuntu의 모든 로컬 IPv4 주소에서 TCP `15034`로 들어올 연결을 기다린다는 뜻이다.
 
+### 각 설정을 어떻게 검증했나
+
+| 확인할 항목 | 확인 방법과 의미 |
+|---|---|
+| Ubuntu 환경 | `/etc/os-release`와 `ps -p 1 -o comm=`으로 Ubuntu 릴리스와 `systemd`를 확인했다. 과제 환경이 맞고 서비스를 관리할 수 있음을 확인한 것이다. [실습 환경 출력](https://github.com/bidulgiya999/codyssey_work_B4-1/blob/ca2e7ed2bb983a4978b2d3ad9bbe807d533e4228/verification.txt#L19) |
+| SSH 접속 | `sshd -T`로 설정값을 읽고 `ss`로 실제 리스너를 확인했다. 설정 파일을 편집한 결과가 서비스의 동작에 반영됐는지 확인하는 절차다. [SSH 설정과 리슨 출력](https://github.com/bidulgiya999/codyssey_work_B4-1/blob/ca2e7ed2bb983a4978b2d3ad9bbe807d533e4228/verification.txt#L27) |
+| 방화벽 | `ufw status verbose`에서 활성 상태와 기본 차단 정책, 두 포트의 허용 규칙을 함께 확인했다. [UFW 규칙 출력](https://github.com/bidulgiya999/codyssey_work_B4-1/blob/ca2e7ed2bb983a4978b2d3ad9bbe807d533e4228/verification.txt#L44) |
+| 계정·그룹과 파일 권한 | `id`로 사용자별 그룹을 확인하고, `getfacl`과 QA 계정의 접근 시험으로 업로드는 가능하고 키·로그 접근은 차단되는지 확인했다. [계정·ACL 출력](https://github.com/bidulgiya999/codyssey_work_B4-1/blob/ca2e7ed2bb983a4978b2d3ad9bbe807d533e4228/verification.txt#L60) |
+| 앱 배포 | 부팅 출력으로 초기화 조건을, `ss`로 운영체제가 관측한 연결 대기 상태를 확인했다. 두 출력은 앱이 설정을 통과했는지와 포트를 실제로 열었는지를 각각 보여준다. [부팅과 포트 출력](https://github.com/bidulgiya999/codyssey_work_B4-1/blob/ca2e7ed2bb983a4978b2d3ad9bbe807d533e4228/verification.txt#L123) |
+
 ## 전 · 상태 점검과 자동 기록
 
 `monitor.sh`는 `pgrep`과 `/proc/PID/exe`로 실행 파일을 확인하고, `ss`에 표시된 리스너 PID를 대조한다. 앱 프로세스가 없거나 앱이 지정된 포트를 열지 않았으면 `exit 1`을 반환한다. UFW 비활성이나 CPU·메모리·디스크 임계값 초과는 경고하고 기록을 계속한다.
@@ -33,6 +49,17 @@ Windows의 WSL 2에 **Ubuntu 22.04.5 LTS(x86-64)**를 설치하고 `systemd`로 
 CPU는 `/proc/stat`의 카운터를 1초 간격으로 비교하고, 메모리는 `/proc/meminfo`의 전체·가용 메모리로 계산한다. 디스크는 `df -P /`로 루트 파일시스템 사용률을 읽는다. 수집 결과는 시간, PID, CPU, 메모리, 디스크 순으로 `/var/log/agent-app/monitor.log`에 한 줄씩 추가한다.
 
 스크립트는 `agent-dev:agent-core` 소유에 모드 `750`으로 설치했고, `agent-admin`의 cron에 매분 실행을 등록했다. 로그가 10 MiB를 넘기기 전에 회전해 현재 로그 1개와 이전 로그 최대 9개를 보관한다.
+
+### monitor.sh의 입력과 처리, 출력
+
+| 단계 | 무엇을 읽고 어떻게 판단하나 | 결과를 어디서 확인하나 |
+|---|---|---|
+| 서비스 상태 검사 | `pgrep`과 `/proc/PID/exe`로 앱의 실행 경로를 확인하고, `ss`의 리스너 PID와 대조한다. 앱이 실행 중이어도 연결을 받지 못하는 경우를 발견하기 위해 둘을 함께 본다. | 콘솔의 `[OK]`·`[FAIL]`과 종료 코드. [실패 분기 증빙](https://github.com/bidulgiya999/codyssey_work_B4-1/blob/ca2e7ed2bb983a4978b2d3ad9bbe807d533e4228/verification.txt#L182) |
+| 방화벽·자원 확인 | UFW 상태를 조회하고 Ubuntu 환경 전체의 CPU·메모리 및 루트 파일시스템 사용률을 계산한다. PID는 어느 앱을 검사했는지 표시하고, 사용률은 당시 앱이 동작하던 환경의 상태를 알려준다. | 콘솔의 사용률과 경고. 메모리 기준을 넘었을 때도 기록이 이어졌다. [자원과 경고 출력](https://github.com/bidulgiya999/codyssey_work_B4-1/blob/ca2e7ed2bb983a4978b2d3ad9bbe807d533e4228/verification.txt#L160) |
+| 실행 권한과 예약 | `750`으로 작성자에게 수정 권한을 주고 그룹에 속한 `agent-admin`은 실행할 수 있게 했다. 이 계정의 cron에서 절대 경로로 매분 호출한다. | crontab의 일정과 cron 저널. [cron 등록과 호출 기록](https://github.com/bidulgiya999/codyssey_work_B4-1/blob/ca2e7ed2bb983a4978b2d3ad9bbe807d533e4228/verification.txt#L198) |
+| 로그 추가와 회전 | 상태 검사를 통과하면 `>>`로 측정값을 누적한다. 다음 행을 쓰면 10 MiB를 넘는 경우 이전 파일로 옮겨 현재 로그 파일의 크기를 제한한다. | `monitor.log`의 최신 행, `monitor.log.1`의 크기와 보관 파일 수. [회전 시험 출력](https://github.com/bidulgiya999/codyssey_work_B4-1/blob/ca2e7ed2bb983a4978b2d3ad9bbe807d533e4228/verification.txt#L221) |
+
+임계값 경고는 콘솔에 출력하고, `monitor.log`에는 시각과 자원 수치가 정해진 형식으로 들어간다. 측정값을 비교하면 경고가 나온 시점을 나중에 확인할 수 있다.
 
 ## 결 · 검증 결과
 
@@ -76,6 +103,18 @@ Boot Sequence는 앱이 실행 준비를 하며 계정, 설정, 파일, 포트, 
 임시 폴더에 `truncate`로 10 MiB 크기의 `monitor.log`와 이전 로그 9개를 만들어 두고, 스크립트의 로그 경로만 임시 폴더로 바꿔 실행했다. 다음 기록을 추가하면 한도를 넘기 때문에 스크립트가 현재 로그를 `monitor.log.1`로 옮겼고, 새 측정값을 새 `monitor.log`에 기록했다.
 
 `monitor.log`는 현재 기록 파일이고, `.1`은 가장 최근에 회전한 이전 로그다. 이전 로그는 `.9`까지 보관하며, 다음 회전에서 가장 오래된 파일이 교체된다. 따라서 시험 후 **현재 파일 1개와 이전 파일 9개로 총 10개**가 남았다. 테스트 출력의 `monitor.log.1 10485760 bytes`와 `Log files: 10`이 이를 보여준다.
+
+### 실제 로그 한 줄을 읽는 법
+
+아래는 메모리 경고가 나온 실행에서 실제로 저장된 행이다. [원본 측정 행](https://github.com/bidulgiya999/codyssey_work_B4-1/blob/ca2e7ed2bb983a4978b2d3ad9bbe807d533e4228/verification.txt#L160)
+
+~~~text
+[2026-12-10 10:18:39] PID:1989 CPU:0.8% MEM:11.1% DISK_USED:1%
+~~~
+
+- `[2026-12-10 10:18:39]`는 측정한 시각이고, `PID:1989`는 당시 TCP `15034`에서 리슨하던 앱 프로세스다.
+- `CPU:0.8%`는 해당 측정 구간의 CPU 사용률, `MEM:11.1%`는 측정 시점의 메모리 사용률, `DISK_USED:1%`는 루트 파일시스템 사용률이다.
+- 이 행이 남았다는 것은 메모리 기준 `10%`를 넘었다는 경고가 있었어도 수집이 끝났다는 증거다. 당시 콘솔에서 `exit=0`도 함께 확인했다.
 
 ## 제출 파일
 
