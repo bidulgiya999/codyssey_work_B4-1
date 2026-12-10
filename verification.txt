@@ -3,7 +3,7 @@
 아래는 채팅에 제출한 터미널 출력 중 평가에 필요한 부분을 발췌한 기록입니다.
 
 실제 평가 질문과 확인 위치
-- 항목 1 · 설정과 동작 증빙은 2~10절에 있다. 앱의 전체 Boot Sequence 성공 출력은 6절에 추가해야 한다. 과제 원문에서 요구하는 최종 문구는 'Agent READY'다.
+- 항목 1 · 설정과 동작 증빙은 2~10절에 있다. 앱의 Boot Sequence 5단계 [OK]와 Agent READY 출력은 6절에서 확인한다.
 - 항목 2 · 프로세스·포트 명령의 선택 이유, 자원 계산, 로그 형식, 스크립트 권한과 회전 방식은 12절의 '보안 및 권한', '점검 및 로그'에 있다. 실제 종료 코드와 회전 출력은 7~10절에서 확인한다.
 - 항목 3 · SSH 위협 모델, 최소 권한, 경고 후 계속하는 이유, >와 >>의 차이는 12절에 있다. 경고 후에도 정상 종료하고 기록한 사례는 7절에 있다.
 - 항목 4 · Nginx 전환 시 변경점, 프로세스가 실행 중인데 포트가 열리지 않을 때 확인 순서, 로그 급증 대응은 12절의 '운영 상황 응용'에 있다.
@@ -94,8 +94,23 @@ systemd
 출력
   State   Recv-Q  Send-Q   Local Address:Port     Peer Address:Port  Process
   LISTEN  0       1              0.0.0.0:15034         0.0.0.0:*
-확인 대기
-  Boot Sequence 5단계 [OK]와 Agent READY가 포함된 전체 성공 출력은 별도 확보 필요.
+부팅 성공 출력 (2026-12-10)
+  >>> Starting Agent Boot Sequence...
+  [1/5] Checking User Account               [OK]
+     ... Running as service user 'agent-admin' (uid=1001)
+  [2/5] Verifying Environment Variables     [OK]
+     ... All required Envs correct
+  [3/5] Checking Required Files             [OK]
+     ... Verified 'secret.key' with correct key string.
+  [4/5] Checking Port Availability          [OK]
+     ... Port 15034 is available.
+  [5/5] Verifying Log Permission            [OK]
+     ... Log directory is writable: /var/log/agent-app
+  ------------------------------------------------------------
+  All Boot Checks Passed!
+  Agent READY
+  2026-12-10 10:44:38,025 [INFO] Agent listening at port 15034
+  2026-12-10 10:44:38,025 [INFO] === Agent Worker Started ===
 
 7. monitor.sh 정상 실행, 임계값 경고 및 누적 로그
 명령
