@@ -197,20 +197,20 @@ systemd
 
 🟥 9. cron 자동 실행
   이유 — crontab은 예약을, 저널은 호출을 보여준다. 수동 실행 없이 새 시각의 로그가 추가돼야 예약이 실제 기록으로 이어졌음을 확인할 수 있다.
-  crontab 등록 (sudo crontab -u agent-admin -l)
+  🟥 crontab 등록 (sudo crontab -u agent-admin -l)
   입력 이유 — -u agent-admin -l로 과제 사용자의 예약을 조회한다. 다른 계정의 일정과 혼동하지 않기 위해 사용자를 지정한다.
     * * * * * /home/agent-admin/agent-app/bin/monitor.sh >/dev/null 2>&1
   출력 해석 — 별표 다섯 개는 매분 실행을 뜻한다. /dev/null 리다이렉션은 콘솔 출력을 버리고, 스크립트의 파일 기록은 계속된다.
   서비스 상태 (systemctl is-active cron)
     active
   출력 해석 — cron 서비스 자체가 활성 상태다.
-  실행 저널 발췌
+  🟥 실행 저널 발췌
   입력 이유 — cron 서비스 저널을 확인해 일정 등록 외에도 실제로 스크립트를 호출했는지 살펴본다.
     Dec 10 10:21:04 HP CRON[2476]: (agent-admin) CMD (/home/agent-admin/agent-app/bin/monitor.sh >/dev/null 2>&1)
     Dec 10 10:22:04 HP CRON[2487]: (agent-admin) CMD (/home/agent-admin/agent-app/bin/monitor.sh >/dev/null 2>&1)
   출력 해석 — 서로 다른 분에 agent-admin으로 스크립트를 호출했다. 실제 기록 성공 여부는 아래 로그에서 따로 확인한다.
   앱이 중지된 상태에서는 cron이 실행돼도 상태 검사에 실패해 측정 로그가 늘지 않았다.
-  앱을 다시 실행한 후 리슨 상태와 자동 증가 확인 (수동 실행 없이 70초 대기)
+  🟥 앱을 다시 실행한 후 리슨 상태와 자동 증가 확인 (수동 실행 없이 70초 대기)
   입력 이유 — ss로 앱 리슨을 확인한 뒤 wc -l로 전후 줄 수를 세고, 수동 실행 없이 70초 기다린 뒤 tail로 새 시각을 확인했다.
     LISTEN  0  1  0.0.0.0:15034  0.0.0.0:*  users:(("agent-app-linux",pid=2505,fd=4))
     측정 전: 2 /var/log/agent-app/monitor.log
@@ -221,11 +221,11 @@ systemd
 🟥 10. 로그 회전
   이유 — 운영 로그를 건드리지 않고 임시 파일로 한도에 도달시켜, 새 로그 생성과 가장 오래된 로그 교체, 총 10개 유지가 한 번에 동작하는지 검증한다.
   monitor.sh에서 10 MiB 한도 및 현재 로그 1개와 이전 로그 최대 9개 보관을 구현했다.
-  검증 방법
+  🟥 검증 방법
     실습 앱을 켜 두고 임시 디렉토리에 10 MiB 크기의 현재 로그와 이전 로그 9개를 준비했다.
     설치된 스크립트에서 로그 경로만 임시 경로로 바꿔 실행했다.
   입력 이유 — 10,485,760바이트 테스트 로그와 보관본 9개를 준비해 다음 한 줄에서 한도를 넘기는 상황을 재현한다. 임시 경로를 사용해 운영 로그는 건드리지 않는다.
-  출력 발췌
+  🟥 출력 발췌
     monitor.log 63 bytes
     monitor.log.1 10485760 bytes
   출력 해석 — 10 MiB 원본이 .1이 됐고 현재 로그는 새 측정 행만 들어 있는 63바이트 파일이다.
